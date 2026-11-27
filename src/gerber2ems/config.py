@@ -169,6 +169,25 @@ class Interface:
     skew_clock_data: float | None = None
     rise_fall_time: float | None = None
 
+@serde(type_check=coerce, skip_if_default=True)
+class Channel:
+    """Channel config."""
+
+    bitrate: int | None = None
+    r_series: float | None = None
+    v_low: float | None = None
+    v_high: float | None = None
+    r_source: float | None = None
+    r_load: float | None = None
+    c_load: float | None = None
+    tx_models: list[str] | None = None
+    tx_pin: str | None = None
+    rx_model: str | None = None
+    rx_pin: str | None = None
+    corner: list[str] | None = field(default_factory=lambda: ["min", "typ", "max"])
+    r_aux: float | None = None
+    c_aux: float = 0
+    aliases: dict[str, str] = field(default_factory=dict)
 
 @serde(type_check=coerce)
 class DifferentialPairConfig:
@@ -182,6 +201,7 @@ class DifferentialPairConfig:
     nets: list[str] = field(default_factory=list)
     correct: bool = field(default=True, skip=True)
     interface: list[Interface] = field(default_factory=list, skip_if_default=True)
+    channel: Channel = field(default_factory=Channel, skip_if_default=True)
 
     def __post_init__(self) -> None:
         """Validate trace config."""
@@ -205,6 +225,7 @@ class SingleEndedConfig:
     nets: list[str] = field(default_factory=list)
     correct: bool = field(default=True, skip=True)
     interface: list[Interface] = field(default_factory=list, skip_if_default=True)
+    channel: Channel = field(default_factory=Channel, skip_if_default=True)
 
     def __post_init__(self) -> None:
         """Validate trace config."""
@@ -313,6 +334,7 @@ class _Config:
     pixel_size: int = field(default=5.0)
     via: Via = field(default_factory=Via)
     grid: Grid = field(default_factory=Grid)
+    lossy_copper: bool = False
     traces: list[SingleEndedConfig] = field(default_factory=list)
     diff_pairs: list[DifferentialPairConfig] = field(default_factory=list, rename="differential_pairs")
 
