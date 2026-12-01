@@ -7,6 +7,7 @@ import enum
 import json
 import logging
 import sys
+from abc import ABC, abstractmethod
 from argparse import Namespace
 from collections.abc import Sequence
 from copy import deepcopy
@@ -34,6 +35,9 @@ from gerber2ems.constants import (
 
 logger = logging.getLogger(__name__)
 port_count: int = 0
+
+ComplexD1 = np.ndarray[tuple[int], np.dtype[np.complex128]]
+FloatD1 = np.ndarray[tuple[int], np.dtype[np.float64]]
 
 
 class PortType(StrEnum):
@@ -169,25 +173,81 @@ class Interface:
     skew_clock_data: float | None = None
     rise_fall_time: float | None = None
 
+
+class Transceiver(ABC):
+    """Abstract class for model of transceiver."""
+
+    @abstractmethod
+    def simple_model_receive(self) -> TransceiverSimple:
+        """Return simplified model of transceiver working as receiver."""
+        ...
+
+    @abstractmethod
+    def simple_model_source(self) -> TransceiverSimple:
+        """Return simplified model of transceiver working as source."""
+        ...
+
+
+@serde(type_check=coerce, skip_if_default=True)
+class TransceiverSimple:
+    """Simplified model of transceiver."""
+
+    c_pkg: float = 1e-12
+    c_comp: float = 0.1e-12
+    l_pkg: float = 0
+    r_pkg: float = 0.1
+    r_drive: float = 50  # Corresponds to 20mA drive at 1V
+    v_low: float = 0.0
+    v_high: float = 1.0
+
+    def simple_model_receive(self) -> TransceiverSimple:
+        """Return simplified model of transceiver working as receiver."""
+        return self
+
+    def simple_model_source(self) -> TransceiverSimple:
+        """Return simplified model of transceiver working as source."""
+        return self
+
+    def impedance_source(self, omega: FloatD1) -> ComplexD1:
+        """Return impedance-frequency model of source transceiver."""
+        z_pkg = self.r_pkg + 1j * omega * self.l_pkg + 1.0 / (1j * omega * self.c_pkg)
+        z_driver = self.r_drive + z_pkg
+        return 1.0 / (1j * omega * self.c_comp + 1.0 / z_driver)
+
+    def impedance_receive(self, omega: FloatD1) -> ComplexD1:
+        """Return impedance-frequency model of receive transceiver."""
+        z_receiver = 1.0 / (1.0 / self.r_drive + 1j * omega * self.c_comp)
+        z_pkg = self.r_pkg + 1j * omega * self.l_pkg + z_receiver
+        return 1.0 / (1j * omega * self.c_pkg + 1.0 / z_pkg)
+
+
+@serde(type_check=coerce, skip_if_default=True)
+class TransceiverIBIS(Transceiver):
+    """Model of transceiver from IBIS."""
+
+    path: str
+    pin: str
+    alias: str | None = None
+
+    @abstractmethod
+    def simple_model_receive(self) -> TransceiverSimple:
+        """Return simplified model of transceiver working as receiver."""
+        raise NotImplementedError("Handling of IBIS model of transceiver is not implemented!")
+
+    @abstractmethod
+    def simple_model_source(self) -> TransceiverSimple:
+        """Return simplified model of transceiver working as source."""
+        raise NotImplementedError("Handling of IBIS model of transceiver is not implemented!")
+
+
 @serde(type_check=coerce, skip_if_default=True)
 class Channel:
     """Channel config."""
 
-    bitrate: int | None = None
-    r_series: float | None = None
-    v_low: float | None = None
-    v_high: float | None = None
-    r_source: float | None = None
-    r_load: float | None = None
-    c_load: float | None = None
-    tx_models: list[str] | None = None
-    tx_pin: str | None = None
-    rx_model: str | None = None
-    rx_pin: str | None = None
-    corner: list[str] | None = field(default_factory=lambda: ["min", "typ", "max"])
-    r_aux: float | None = None
-    c_aux: float = 0
-    aliases: dict[str, str] = field(default_factory=dict)
+    bitrate: float = 1e9
+    receiver: Transceiver = field(default_factory=TransceiverSimple)
+    source: Transceiver = field(default_factory=TransceiverSimple)
+
 
 @serde(type_check=coerce)
 class DifferentialPairConfig:
@@ -449,8 +509,12 @@ class Config:
         with open(GUIDELINES_FILE, "r") as file:
             try:
                 data = yaml.safe_load(file)
-            except data.YAMLError as error:
-                logger.error("Yaml parsing failed at %d:%d: %s", error.lineno, error.colno, error.msg)
+            except yaml.YAMLError as error:
+                if hasattr(error, "problem_mark"):
+                    mark = error.problem_mark
+                    logger.error(f"Yaml parsing failed at {mark.line + 1}:{mark.column + 1}: {error}")
+                    sys.exit(1)
+                logger.error(f"Yaml parsing failed: {error}")
                 sys.exit(1)
 
             interfaces: list[Interface] = []

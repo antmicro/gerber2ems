@@ -12,7 +12,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import skrf
 from matplotlib.axes import Axes
+from skrf import Network
 
+from gerber2ems.channel_response import plot_channel_response
 from gerber2ems.config import Config, DifferentialPairConfig, Interface, SingleEndedConfig
 from gerber2ems.constants import PLOT_STYLE, RESULTS_DIR, SIMULATION_DIR
 
@@ -289,7 +291,7 @@ class Postprocesor:
                     if np.ndim(interfaces) > 0:
                         for interface in interfaces:
                             if cfg.arguments.boundaries and interface.diff_impedance_nominal is not None:
-                                self.draw_boudaries(interface, axs, True)
+                                self.draw_boundaries(interface, axs, True)
 
                     bottom, top = axs[0].get_ylim()
                     axs[0].set_ylim([min(bottom, 0), max(top, 200)])
@@ -336,7 +338,7 @@ class Postprocesor:
                 if np.ndim(interfaces) > 0:
                     for interface in interfaces:
                         if cfg.arguments.boundaries and interface.se_impedance_nominal is not None:
-                            self.draw_boudaries(interface, axs)
+                            self.draw_boundaries(interface, axs)
 
                 bottom, top = axs[0].get_ylim()
                 axs[0].set_ylim([min(bottom, 0), max(top, 100)])
@@ -368,7 +370,7 @@ class Postprocesor:
         max_z = np.real(impedance_nominal + z_tolerance)
         return min_z, max_z
 
-    def draw_boudaries(self, interface: Interface, axs: List[Axes], diff: bool = False) -> None:
+    def draw_boundaries(self, interface: Interface, axs: List[Axes], diff: bool = False) -> None:
         """Render boundaries on a plot."""
         min_z, max_z = self.get_impedance_boundaries(interface, diff)
         if np.isnan(min_z):
@@ -437,7 +439,7 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
         """Render port reflection smithcharts to files."""
         logger.info("Rendering smith charts")
         plt.style.use(PLOT_STYLE)
-        net = skrf.Network(frequency=self.frequencies / 1e9, s=self.s_params.transpose(2, 0, 1))
+        net = Network(frequency=self.frequencies / 1e9, s=self.s_params.transpose(2, 0, 1))
         for port in range(self.count):
             if self.is_valid(self.s_params[port][port]):
                 fig, axes = plt.subplots()
@@ -569,7 +571,7 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
 
         output = np.hstack([frequencies, np.real(s_params), np.imag(s_params)])
         logger.debug("Saving port no. %d parameters to file: %s", port_number, path)
-        np.savetxt(path, output, fmt="%g", delimiter=", ", header=header, comments="")
+        np.savetxt(path, output, fmt="%.16g", delimiter=", ", header=header, comments="")
 
     def load_sparams(self) -> None:
         """Load s-param from CSV file."""
@@ -639,7 +641,7 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
                         raise Exception("S-param CSV parse error")
                     self.s_params[sxx[0], sxx[1], :] = data[col, :] + data[im, :] * 1j
 
-    def se_network(self, signal: SingleEndedConfig | DifferentialPairConfig) -> skrf.Network | None:
+    def se_network(self, signal: SingleEndedConfig | DifferentialPairConfig) -> Network | None:
         """Single-ended network: 2-port (or 1-port) for SE trace, 4-port (or 2-port) for diff pair.
 
         Ports are grouped by end: (start_p, start_n, stop_p, stop_n).
@@ -653,7 +655,7 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
         logger.info("Creating and filling SE matrix")
         return self.network_common("data_se", "single ended", ends, signal, is_mixed_mode=False)
 
-    def sdd_network(self, signal: DifferentialPairConfig) -> skrf.Network | None:
+    def sdd_network(self, signal: DifferentialPairConfig) -> Network | None:
         """S2P of a differential pair (SDD, referenced to 2*Z0), or S1P without a distinct stop end."""
         ends = tuple(dict.fromkeys(((signal.start_p, signal.start_n), (signal.stop_p, signal.stop_n))))
         logger.info("Creating and filling SDD matrix")
@@ -666,8 +668,8 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
         ends: tuple[tuple[int, ...], ...],
         signal: SingleEndedConfig | DifferentialPairConfig,
         is_mixed_mode: bool,
-    ) -> skrf.Network | None:
-        """Build a 1-, 2-, or 4-port skrf.Network from grouped port ends."""
+    ) -> Network | None:
+        """Build a 1-, 2-, or 4-port Network from grouped port ends."""
         ports = tuple(p for end in ends for p in end)
 
         if len({self.reference_zs[p] for p in ports}) != 1:
@@ -685,7 +687,7 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
             return None
 
         z0 = float(np.real(self.reference_zs[ports[0]])) * (2 if is_mixed_mode else 1)
-        return skrf.Network(
+        return Network(
             frequency=skrf.Frequency.from_f(self.frequencies, unit="Hz"),
             s=matrix,
             z0=z0,
@@ -693,15 +695,22 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
             comments=f"gerber2ems {kind} {signal.name}, ports {tuple(p + 1 for p in ports)}",
         )
 
-    def save_touchstones(self) -> None:
-        """Save all touchstone files."""
+    def get_tut_network_representations(self) -> list[Network]:
+        """Get skrf.Network representations of tut.
+
+        [SE network] for se trace, [SE network, MixedMode Sdd network] for diff
+        """
         if cfg.tut is None:
             logger.info("No trace under test configured, skipping touchstone export")
-            return
+            return []
         networks = [self.se_network(cfg.tut)]
         if isinstance(cfg.tut, DifferentialPairConfig):
             networks.append(self.sdd_network(cfg.tut))
-        ntw: skrf.Network
+        return list(filter(None, networks))
+
+    @staticmethod
+    def save_touchstones(networks: list[Network]) -> None:
+        """Save all touchstone files."""
         for ntw in filter(None, networks):
             ntw.write_touchstone(dir=str(RESULTS_DIR))
             logger.info(f"Saved touchstone {ntw.name}.s{ntw.nports}p")
@@ -757,8 +766,8 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
 
                 if not self.is_valid(val):
                     logger.warning(
-                        f"{name}: {target} can not be obtained by none of following \
-assumptions (reciprocity, end2end symmetry, lossless reciprocity), skipping touchstone"
+                        f"{name}: {target} can not be obtained by none of following assumptions"
+                        + "(reciprocity, end2end symmetry, lossless reciprocity), skipping touchstone"
                     )
                     return None
 
@@ -770,3 +779,11 @@ assumptions (reciprocity, end2end symmetry, lossless reciprocity), skipping touc
     def is_valid(array: np.ndarray) -> bool:
         """Check if array doesn't have any NaN's."""
         return not np.any(np.isnan(array))
+
+    def plot_channel_response(self, networks: list[Network]) -> None:
+        """Plot channel responses for tut."""
+        if not networks:
+            logger.debug("Complete S-param network could not be obtained - skipping channel response processing")
+            return
+        logger.info("Calculate channel response")
+        plot_channel_response(cfg.tut.channel, networks[-1])

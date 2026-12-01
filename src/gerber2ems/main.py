@@ -125,13 +125,15 @@ def postprocess() -> None:
     post.load_sparams()
     post.process_data()
     post.save_to_file()
+    ntwk = post.get_tut_network_representations()
+    post.save_touchstones(ntwk)
     post.render_s_params()
     post.render_impedance()
     post.render_smith()
     post.render_diff_pair_s_params()
     post.render_diff_impedance()
     post.render_trace_delays()
-    post.save_touchstones()
+    post.plot_channel_response(ntwk)
 
 
 def parse_arguments() -> argparse.Namespace:

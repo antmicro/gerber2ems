@@ -35,6 +35,7 @@ dependencies = [
     "scipy==1.17.0",
     "pyserde[yaml]==0.33.1",
     "vtk==9.7.0",
+    "typer==0.29.3",
 ]
 [tool.setuptools.package-data]
 gerber2ems = ["*.mplstyle"]
