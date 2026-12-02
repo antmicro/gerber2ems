@@ -451,7 +451,8 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
                     show_legend=True,
                     draw_vswr=[vswr_margin],
                 )
-                axes.legend(bbox_to_anchor=(1.0, 0.5), loc="center left")
+                handles, labels = axes.get_legend_handles_labels()
+                axes.legend(handles, [f"S{port + 1}{port + 1}"], bbox_to_anchor=(1.0, 0.5), loc="center left")
                 fig.savefig(
                     cfg.arguments.output / f"S_{port + 1}{port + 1}_smith.png",
                     bbox_inches="tight",
