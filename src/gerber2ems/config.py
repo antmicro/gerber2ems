@@ -195,9 +195,10 @@ class TransceiverSimple:
 
     def impedance(self, omega: FloatD1) -> ComplexD1:
         """Return impedance-frequency characteristic of transceiver."""
-        z_die = 1.0 / (1.0 / (self.r_drive) + 1j * omega * self.c_comp)
+        z_die = 1.0 / (1.0 / self.r_drive + 1j * omega * self.c_comp)
         z_series = self.r_pkg + 1j * omega * self.l_pkg + z_die
-        return 1.0 / (1j * omega * self.c_pkg + 1.0 / z_series)
+        z = 1.0 / (1j * omega * self.c_pkg + 1.0 / z_series)
+        return z.astype(np.complex128, copy=False)
 
     @classmethod
     def default_receive(cls) -> Self:
