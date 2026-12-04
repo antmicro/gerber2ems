@@ -1,3 +1,5 @@
 include:
-  - gerber2ems-ci@main:.ci.yml
+  - antmicro-pcb-release-ci-template@main:.ems.yml
   - gerber2ems-ci@main:.verification.yml
+  - gerber2ems-ci@main:.code-checks.yml
+  - gerber2ems-ci@main:.docker-build.yml

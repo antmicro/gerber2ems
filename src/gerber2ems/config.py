@@ -52,7 +52,7 @@ class PortType(StrEnum):
 class PortConfig:
     """Class representing and parsing port config."""
 
-    name: str = field(default="Unnamed", alias=["number"])
+    name: str = field(default="Unnamed", alias=["number"])  # type: ignore
     type: PortType = PortType.MSL
     """Describes Simulation Port type."""
     position: Point | None = field(default=None, skip=True)
@@ -72,7 +72,7 @@ class PortConfig:
     reference_pad: Sequence[PadProp | str] = field(default_factory=list)
     """List of pads that are reference point for port (eg. ground pin of IC)
     Can be either `PadProp` or name of pad"""
-    db_margin: float = field(default=-15, alias=["dB_margin"])
+    db_margin: float = field(default=-15, alias=["dB_margin"])  # type: ignore
     excite: bool = False
 
     def __post_init__(self) -> None:

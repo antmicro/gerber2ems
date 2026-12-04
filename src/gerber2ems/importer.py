@@ -97,7 +97,7 @@ def gbr_to_png(edge_filename: Path, gerber_filename: Path) -> None:
     assert px_access
     for i in range(mono_img.width):
         px = px_access[i, v_probe]
-        if px > 0x3F:
+        if px > 0x3F:  # type: ignore
             # px belongs to edge
             edge_width += 1
             continue

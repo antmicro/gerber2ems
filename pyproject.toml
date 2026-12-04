@@ -39,16 +39,13 @@ dependencies = [
 [tool.setuptools.package-data]
 gerber2ems = ["*.mplstyle"]
 
-[project.optional-dependencies]
-dev = ["mypy==1.19.1", "ruff==0.14.14", "black==25.12.0"]
+[dependency-groups]
+dev = ["mypy==2.4.1", "ruff==0.14.14", "types-PyYAML"]
 
 [tool.ruff]
 lint.select = ["E", "F", "N", "B", "D", "A", "RET", "I"]
 line-length = 120
 target-version = "py311"
-
-[tool.black]
-line-length = 120
 
 [tool.mypy]
 ignore_missing_imports = true
