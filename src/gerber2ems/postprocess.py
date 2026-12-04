@@ -786,4 +786,7 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
             logger.debug("Complete S-param network could not be obtained - skipping channel response processing")
             return
         logger.info("Calculate channel response")
-        plot_channel_response(cfg.tut.channel, networks[-1])
+        ntwk = networks[-1].copy()
+        ntwk.s[:, 1, 1] = ntwk.s[:, 0, 0]  # S22 = S11
+        ntwk.s[:, 0, 1] = ntwk.s[:, 1, 0]  # S12 = S21
+        plot_channel_response(cfg.tut.channel, ntwk)

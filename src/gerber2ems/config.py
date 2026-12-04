@@ -7,7 +7,6 @@ import enum
 import json
 import logging
 import sys
-from abc import ABC, abstractmethod
 from argparse import Namespace
 from collections.abc import Sequence
 from copy import deepcopy
@@ -15,7 +14,7 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum
 from math import cos, pi, sin, sqrt
 from pathlib import Path
-from typing import Any
+from typing import Any, Self, TypeAlias
 
 import numpy as np
 import yaml
@@ -36,8 +35,8 @@ from gerber2ems.constants import (
 logger = logging.getLogger(__name__)
 port_count: int = 0
 
-ComplexD1 = np.ndarray[tuple[int], np.dtype[np.complex128]]
-FloatD1 = np.ndarray[tuple[int], np.dtype[np.float64]]
+ComplexD1: TypeAlias = np.ndarray[tuple[int], np.dtype[np.complex128]]
+FloatD1: TypeAlias = np.ndarray[tuple[int], np.dtype[np.float64]]
 
 
 class PortType(StrEnum):
@@ -174,20 +173,6 @@ class Interface:
     rise_fall_time: float | None = None
 
 
-class Transceiver(ABC):
-    """Abstract class for model of transceiver."""
-
-    @abstractmethod
-    def simple_model_receive(self) -> TransceiverSimple:
-        """Return simplified model of transceiver working as receiver."""
-        ...
-
-    @abstractmethod
-    def simple_model_source(self) -> TransceiverSimple:
-        """Return simplified model of transceiver working as source."""
-        ...
-
-
 @serde(type_check=coerce, skip_if_default=True)
 class TransceiverSimple:
     """Simplified model of transceiver."""
@@ -208,33 +193,35 @@ class TransceiverSimple:
         """Return simplified model of transceiver working as source."""
         return self
 
-    def impedance_source(self, omega: FloatD1) -> ComplexD1:
-        """Return impedance-frequency model of source transceiver."""
-        z_pkg = self.r_pkg + 1j * omega * self.l_pkg + 1.0 / (1j * omega * self.c_pkg)
-        z_driver = self.r_drive + z_pkg
-        return 1.0 / (1j * omega * self.c_comp + 1.0 / z_driver)
+    def impedance(self, omega: FloatD1) -> ComplexD1:
+        """Return impedance-frequency characteristic of transceiver."""
+        z_die = 1.0 / (1.0 / (self.r_drive) + 1j * omega * self.c_comp)
+        z_series = self.r_pkg + 1j * omega * self.l_pkg + z_die
+        return 1.0 / (1j * omega * self.c_pkg + 1.0 / z_series)
 
-    def impedance_receive(self, omega: FloatD1) -> ComplexD1:
-        """Return impedance-frequency model of receive transceiver."""
-        z_receiver = 1.0 / (1.0 / self.r_drive + 1j * omega * self.c_comp)
-        z_pkg = self.r_pkg + 1j * omega * self.l_pkg + z_receiver
-        return 1.0 / (1j * omega * self.c_pkg + 1.0 / z_pkg)
+    @classmethod
+    def default_receive(cls) -> Self:
+        """Default parameters for receiver."""
+        return cls(0.8e-12, 0.1e-12, 0.5e-9, 0.01, 1e6, 0, 1)
+
+    @classmethod
+    def default_source(cls) -> Self:
+        """Default parameters for source."""
+        return cls(0.8e-12, 0.1e-12, 0.5e-9, 0.01, 25, 0, 1)
 
 
 @serde(type_check=coerce, skip_if_default=True)
-class TransceiverIBIS(Transceiver):
+class TransceiverIBIS:
     """Model of transceiver from IBIS."""
 
     path: str
     pin: str
     alias: str | None = None
 
-    @abstractmethod
     def simple_model_receive(self) -> TransceiverSimple:
         """Return simplified model of transceiver working as receiver."""
         raise NotImplementedError("Handling of IBIS model of transceiver is not implemented!")
 
-    @abstractmethod
     def simple_model_source(self) -> TransceiverSimple:
         """Return simplified model of transceiver working as source."""
         raise NotImplementedError("Handling of IBIS model of transceiver is not implemented!")
@@ -244,9 +231,9 @@ class TransceiverIBIS(Transceiver):
 class Channel:
     """Channel config."""
 
-    bitrate: float = 1e9
-    receiver: Transceiver = field(default_factory=TransceiverSimple)
-    source: Transceiver = field(default_factory=TransceiverSimple)
+    bitrate: float = 500e6
+    source: TransceiverSimple | TransceiverIBIS = field(default_factory=TransceiverSimple.default_source)
+    receiver: TransceiverSimple | TransceiverIBIS = field(default_factory=TransceiverSimple.default_receive)
 
 
 @serde(type_check=coerce)
