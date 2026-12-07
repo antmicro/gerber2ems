@@ -787,6 +787,9 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
             return
         logger.info("Calculate channel response")
         ntwk = networks[-1].copy()
-        ntwk.s[:, 1, 1] = ntwk.s[:, 0, 0]  # S22 = S11
-        ntwk.s[:, 0, 1] = ntwk.s[:, 1, 0]  # S12 = S21
-        plot_channel_response(cfg.tut.channel, ntwk)
+        if ntwk.nports >= 2:
+            ntwk.s[:, 1, 1] = ntwk.s[:, 0, 0]  # S22 = S11
+            ntwk.s[:, 0, 1] = ntwk.s[:, 1, 0]  # S12 = S21
+            plot_channel_response(cfg.tut.channel, ntwk)
+        else:
+            logger.info(f"Skipping channel response: {ntwk.name} is {ntwk.nports}-port")
