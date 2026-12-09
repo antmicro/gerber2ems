@@ -382,7 +382,6 @@ class _Config:
     pixel_size: int = field(default=5.0)
     via: Via = field(default_factory=Via)
     grid: Grid = field(default_factory=Grid)
-    lossy_copper: bool = False
     traces: list[SingleEndedConfig] = field(default_factory=list)
     diff_pairs: list[DifferentialPairConfig] = field(default_factory=list, rename="differential_pairs")
 

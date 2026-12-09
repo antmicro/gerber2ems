@@ -13,6 +13,7 @@ import coloredlogs
 import numpy as np
 
 import gerber2ems.importer as importer
+from gerber2ems.channel_response import plot_channel_response
 from gerber2ems.config import Config
 from gerber2ems.constants import BASE_DIR, DEFAULT_CONFIG_PATH, GEOMETRY_DIR, GEOMETRY_FILE, RESULTS_DIR, SIMULATION_DIR
 from gerber2ems.postprocess import Postprocesor
@@ -133,7 +134,7 @@ def postprocess() -> None:
     post.render_diff_pair_s_params()
     post.render_diff_impedance()
     post.render_trace_delays()
-    post.plot_channel_response(ntwk)
+    plot_channel_response(ntwk)
 
 
 def parse_arguments() -> argparse.Namespace:

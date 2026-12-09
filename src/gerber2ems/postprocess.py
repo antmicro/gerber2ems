@@ -14,7 +14,6 @@ import skrf
 from matplotlib.axes import Axes
 from skrf import Network
 
-from gerber2ems.channel_response import plot_channel_response
 from gerber2ems.config import Config, DifferentialPairConfig, Interface, SingleEndedConfig
 from gerber2ems.constants import PLOT_STYLE, RESULTS_DIR, SIMULATION_DIR
 
@@ -779,17 +778,3 @@ out of range ({min_z:.2f}Ω-{max_z:.2f}Ω) at {range_bottom:.0f}-{range_top:.0f}
     def is_valid(array: np.ndarray) -> bool:
         """Check if array doesn't have any NaN's."""
         return not np.any(np.isnan(array))
-
-    def plot_channel_response(self, networks: list[Network]) -> None:
-        """Plot channel responses for tut."""
-        if not networks:
-            logger.debug("Complete S-param network could not be obtained - skipping channel response processing")
-            return
-        logger.info("Calculate channel response")
-        ntwk = networks[-1].copy()
-        if ntwk.nports >= 2:
-            ntwk.s[:, 1, 1] = ntwk.s[:, 0, 0]  # S22 = S11
-            ntwk.s[:, 0, 1] = ntwk.s[:, 1, 0]  # S12 = S21
-            plot_channel_response(cfg.tut.channel, ntwk)
-        else:
-            logger.info(f"Skipping channel response: {ntwk.name} is {ntwk.nports}-port")

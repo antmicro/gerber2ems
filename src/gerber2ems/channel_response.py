@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Self
 
@@ -14,6 +15,7 @@ from gerber2ems.config import Channel, ComplexD1, Config, FloatD1
 from gerber2ems.constants import PLOT_STYLE
 
 cfg = Config()
+logger = logging.getLogger(__name__)
 
 _TIME_RESOLUTION_MUL = 256
 _FREQ_RESOLUTION_MUL = 4
@@ -115,8 +117,23 @@ class ChannelResponse:
         fig.savefig(ofile, bbox_inches="tight", transparent=cfg.arguments.transparent)
 
 
-def plot_channel_response(channel: Channel, network: Network) -> None:
+def plot_pulse_channel_response(channel: Channel, network: Network) -> None:
     """Calculate & Plot channel step response."""
     response = ChannelResponse.init_pulse(channel, network)
     response.calculate_response()
     response.plot("Pulse response of a channel", "pulse_channel_response")
+
+
+def plot_channel_response(networks: list[Network]) -> None:
+    """Plot channel responses for tut."""
+    if not networks:
+        logger.debug("Complete S-param network could not be obtained - skipping channel response processing")
+        return
+    logger.info("Calculate channel response")
+    ntwk = networks[-1].copy()
+    if ntwk.nports >= 2:
+        ntwk.s[:, 1, 1] = ntwk.s[:, 0, 0]  # S22 = S11
+        ntwk.s[:, 0, 1] = ntwk.s[:, 1, 0]  # S12 = S21
+        plot_pulse_channel_response(cfg.tut.channel, ntwk)
+    else:
+        logger.info(f"Skipping channel response: {ntwk.name} is {ntwk.nports}-port")
