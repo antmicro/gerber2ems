@@ -105,7 +105,7 @@ class ChannelResponse:
         slic = 2 * len(self.time) // _FREQ_RESOLUTION_MUL
         time_ns = self.time[:slic] * 1e9
         plt.plot(time_ns, self.source_voltage[:slic], label="Source", linestyle="--")
-        plt.plot(time_ns, self.receiver_voltage[:slic], label="Receiver")
+        plt.plot(time_ns, self.receiver_voltage[:slic], label="Receiver", color="C2")
 
         plt.xlabel("Time [ns]")
         plt.ylabel("Voltage [V]")

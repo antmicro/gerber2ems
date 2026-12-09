@@ -7,6 +7,7 @@ axes.labelsize : 12
 figure.facecolor : 2E303E
 text.color : dfdfdf
 grid.color : c4c2c5
+grid.alpha : 0.5
 xtick.labelcolor: c4c2c5
 ytick.labelcolor: c4c2c5
 xtick.color: c4c2c5
