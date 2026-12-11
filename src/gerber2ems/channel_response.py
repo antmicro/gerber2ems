@@ -1,4 +1,4 @@
-"""Calculate & Plot channel step response based on channel S-parameters."""
+"""Calculate & Plot channel pulse response based on channel S-parameters."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ class ChannelResponse:
 
     @classmethod
     def init_pulse(cls, channel: Channel, channel_network: Network) -> Self:
-        """Initialize class with pulse signal for calculation of step response."""
+        """Initialize class with pulse signal for calculation of pulse response."""
         f_max = max(channel_network.f)  # [Hz]
         dt = 1.0 / (2.0 * f_max) / _TIME_RESOLUTION_MUL
         duration = 1 / channel.bitrate
@@ -118,7 +118,7 @@ class ChannelResponse:
 
 
 def plot_pulse_channel_response(channel: Channel, network: Network) -> None:
-    """Calculate & Plot channel step response."""
+    """Calculate & Plot channel pulse response."""
     response = ChannelResponse.init_pulse(channel, network)
     response.calculate_response()
     response.plot("Pulse response of a channel", "pulse_channel_response")
