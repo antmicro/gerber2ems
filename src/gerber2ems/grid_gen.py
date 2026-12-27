@@ -87,7 +87,7 @@ class GridGenerator:
         z_lines = Region(zmin, zmax).densify_region_grid(z_lines, grid_max, grid_min, cell_ratio)
         z_lines = Region(zmax, margin).densify_region_grid(z_lines, grid_max, grid_min, cell_ratio)
         z_lines = Region(offset - margin, zmin).densify_region_grid(z_lines, grid_max, grid_min, cell_ratio)
-        return [int(x) for x in dedup_grid(z_lines, grid_min, [])]
+        return [round(x) for x in dedup_grid(z_lines, grid_min, [])]
 
     def generate(self, grid: CSRectGrid) -> CSRectGrid:
         """Generate complete dynamic grid."""
