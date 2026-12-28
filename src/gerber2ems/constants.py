@@ -21,6 +21,12 @@ DEFAULT_MSL_WIDTH = 0.2
 DEFAULT_MSL_LENGTH = 1
 DEFAULT_VERTICAL_LENGTH = 0.36
 
+# Sets multiplication value used to increase stop_frequency of a simulation
+DEFAULT_FREQ_MULTIPLIER = 1.2
+
+# Sets maximal threshold when rounding stop_frequency and max_frequency to a nearest round number
+ALLOWED_FREQ_ROUND_UP_PERCENTAGE = 1
+
 STACKUP_FORMAT_VERSION = "1.0"
 CONFIG_FORMAT_VERSION = "1.4"
 """`simulation.json` config file format specification revision

@@ -4,8 +4,8 @@ interfaces:
       diff: {nominal: 85, tolerance: 0.15}
       se: {nominal: 50, tolerance: 0.15}
     skew:
-      intra-pair: 1e-12
-      clock-data: 1.6e-9
+      intra_pair: 1e-12
+      clock_data: 1.6e-9
 
   PCIE_1.0:
     <<: *pcie
@@ -28,8 +28,8 @@ interfaces:
       diff: {nominal: 100, tolerance: 0.15}
       se: {nominal: 50, tolerance: 0.15}
     skew:
-      intra-pair: 1e-12
-      inter-pair: 0.8e-9
+      intra_pair: 1e-12
+      inter_pair: 0.8e-9
 
   SATA_1:
     <<: *sata
@@ -48,9 +48,9 @@ interfaces:
       diff: {nominal: 100, tolerance: 0.15}
       se: {nominal: 50, tolerance: 0.15}
     skew:
-      intra-pair: 1e-12
-      inter-pair: 1.5e-12
-      clock-data: 3.3e-10
+      intra_pair: 1e-12
+      inter_pair: 1.5e-12
+      clock_data: 3.3e-10
 
   ETH_10Mb:
     <<: *eth
@@ -72,28 +72,28 @@ interfaces:
   .USB_2.0: &usb_2_0
     <<: *usb
     skew:
-      intra-pair: 7.5e-12
+      intra_pair: 7.5e-12
 
   USB_2.0_LS:
     <<: *usb_2_0
     frequency: 7.5e5
-    rise-fall-time: 7.5e-8 # Universal Serial Bus Specification Revision 2.0 7.1.2.1 Low-speed and Full-speed Data Signal Rise and Fall
+    rise_fall_time: 7.5e-8 # Universal Serial Bus Specification Revision 2.0 7.1.2.1 Low-speed and Full-speed Data Signal Rise and Fall
 
   USB_2.0_FS:
     <<: *usb_2_0
     frequency: 6e6
-    rise-fall-time: 4.0e-9 # Universal Serial Bus Specification Revision 2.0 7.1.2.1 Low-speed and Full-speed Data Signal Rise and Fall
+    rise_fall_time: 4.0e-9 # Universal Serial Bus Specification Revision 2.0 7.1.2.1 Low-speed and Full-speed Data Signal Rise and Fall
 
   USB_2.0_HS:
     <<: *usb_2_0
     frequency: 2.4e8
-    rise-fall-time: 5.0e-10 # Universal Serial Bus Specification Revision 2.0 7.1.2.2 High-speed Signaling Eye Patterns and Rise and Fall Time
+    rise_fall_time: 5.0e-10 # Universal Serial Bus Specification Revision 2.0 7.1.2.2 High-speed Signaling Eye Patterns and Rise and Fall Time
 
   .USB_3.0: &usb_3_0
     <<: *usb
     skew:
-      intra-pair: 1e-12
-      inter-pair: 1.6e-9
+      intra_pair: 1e-12
+      inter_pair: 1.6e-9
     impedance:
       diff: {nominal: 85, tolerance: 0.15}
       se: {nominal: 43, tolerance: 0.15}
@@ -119,16 +119,16 @@ interfaces:
       diff: {nominal: 100, tolerance: 0.15}
       se: {nominal: 55, tolerance: 0.15}
     skew:
-      intra-pair: 1e-12
-      clock-data: 3.5e-12
+      intra_pair: 1e-12
+      clock_data: 3.5e-12
 
   .HDMI: &hdmi
     impedance:
       diff: {nominal: 100, tolerance: 0.10}
       se: {nominal: 50, tolerance: 0.15}
     skew:
-      intra-pair: 5e-12
-      inter-pair: 1.5e-10
+      intra_pair: 5e-12
+      inter_pair: 1.5e-10
 
   HDMI_1.0-1.2a:
     <<: *hdmi
@@ -147,8 +147,8 @@ interfaces:
       diff: {nominal: 100, tolerance: 0.10}
       se: {nominal: 50, tolerance: 0.15}
     skew:
-      intra-pair: 1e-12
-      inter-pair: 1.5e-10
+      intra_pair: 1e-12
+      inter_pair: 1.5e-10
 
   DP_RBR:
     <<: *display_port
@@ -174,13 +174,13 @@ interfaces:
     <<: *sdio
     frequency: 2.08e8
     skew:
-      clock-data: 2e-11
+      clock_data: 2e-11
 
   MMCPLUS:
     <<: *sdio
     frequency: 5.2e7
     skew:
-      clock-data: 1e-10
+      clock_data: 1e-10
 
   .I2C: &i2c
     impedance:
@@ -202,14 +202,14 @@ interfaces:
     impedance:
       se: {nominal: 50, tolerance: 0.20}
     skew:
-      clock-data: 2.5e-10
+      clock_data: 2.5e-10
 
   SPI:
     frequency: 6.5e7
     impedance:
       se: {nominal: 50, tolerance: 0.15}
     skew:
-      clock-data: 1e-10
+      clock_data: 1e-10
 
   DSI:
     frequency: 5e8
@@ -217,8 +217,8 @@ interfaces:
       diff: {nominal: 100, tolerance: 0.10}
       se: {nominal: 50, tolerance: 0.10}
     skew:
-      intra-pair: 1e-12
-      clock-data: 1e-11
+      intra_pair: 1e-12
+      clock_data: 1e-11
 
   CSI-2:
     frequency: 5e8
@@ -226,5 +226,5 @@ interfaces:
       diff: {nominal: 100, tolerance: 0.10}
       se: {nominal: 50, tolerance: 0.10}
     skew:
-      intra-pair: 1e-12
-      clock-data: 1e-11
+      intra_pair: 1e-12
+      clock_data: 1e-11

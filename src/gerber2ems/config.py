@@ -8,11 +8,11 @@ import json
 import logging
 import sys
 from argparse import Namespace
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum, StrEnum
-from math import cos, pi, sin, sqrt
+from math import cos, isfinite, pi, sin, sqrt
 from pathlib import Path
 from typing import Any, Self, TypeAlias
 
@@ -23,7 +23,9 @@ from serde.json import to_json
 
 from gerber2ems.common import PadProp, Point, mm_to_sim
 from gerber2ems.constants import (
+    ALLOWED_FREQ_ROUND_UP_PERCENTAGE,
     CONFIG_FORMAT_VERSION,
+    DEFAULT_FREQ_MULTIPLIER,
     DEFAULT_MSL_LENGTH,
     DEFAULT_MSL_WIDTH,
     DEFAULT_VERTICAL_LENGTH,
@@ -171,6 +173,29 @@ class Interface:
     skew_inter_pair: float | None = None
     skew_clock_data: float | None = None
     rise_fall_time: float | None = None
+
+    def print_summary(self) -> None:
+        """Print summary of interface, skipping default values."""
+        interface_debug = ""
+
+        for parameter in (
+            "rise_fall_time",
+            "max_frequency",
+            "se_impedance_nominal",
+            "se_impedance_tolerance",
+            "diff_impedance_nominal",
+            "diff_impedance_tolerance",
+            "skew_intra_pair",
+            "skew_inter_pair",
+            "skew_clock_data",
+        ):
+            value = getattr(self, parameter)
+
+            if value and isfinite(value):
+                interface_debug += f"\t\t {parameter + ':':<25} {value}\n"
+
+        if interface_debug:
+            logger.info("Interface: %s\n%s", self.name, interface_debug)
 
 
 @serde(type_check=coerce, skip_if_default=True)
@@ -328,8 +353,24 @@ class LayerKind(Enum):
 class Frequency:
     """Frequency config."""
 
-    start: float = field(default=1e6)
-    stop: float = field(default=6e9)
+    start: float | None = None
+    stop: float | None = None
+
+    def resolve_stop_freq(self, interfaces_in_use: Iterable[Interface]) -> None:
+        """Resolve stop frequency based on interfaces used in simulation."""
+        max_freq = 0.0
+        for inter in interfaces_in_use:
+            max_freq = max(max_freq, inter.max_frequency or 0.0)
+
+        multiplied_freq = limited_ceil(max_freq * DEFAULT_FREQ_MULTIPLIER, ALLOWED_FREQ_ROUND_UP_PERCENTAGE)
+        stop = self.stop
+        if stop and stop < multiplied_freq:
+            logger.warning(
+                f"Stop frequency {stop / 1e6} MHz is lower than interface max frequency {multiplied_freq / 1e6} MHz"
+            )
+        if not stop:
+            self.stop = multiplied_freq
+            logger.info(f"Set stop frequency to {multiplied_freq / 1e6} MHz")
 
 
 @serde(type_check=coerce)
@@ -394,8 +435,9 @@ class _Config:
     )
     unit_multiplier_applied: float = field(default=1, skip=True)
 
-    def __post_init__(self) -> None:
+    def _validate_grid_settings(self) -> None:
         """Validate grid setting."""
+        assert self.frequency.stop
         min_wavelength = 3e8 * 1e6 / sqrt(4.13) / self.frequency.stop  # min wavelength (in microns)
         self.grid.max = min(int(min_wavelength / 10), self.grid.max)
         self.grid.perpendicular = min(self.grid.perpendicular, self.grid.max)
@@ -474,6 +516,7 @@ class Config:
 
     _instance = None
     _config: _Config
+    _guidelines: Guidelines
     _path: Path | None = None
 
     def __new__(cls, *args: Any) -> Config:
@@ -490,99 +533,19 @@ class Config:
     @classmethod
     def load_guidelines(cls) -> None:
         """Load interface parameters from guidelines."""
-        if cls._instance is None:
-            cls._instance = Config()
+        assert cls._instance
+        cls._instance._guidelines = Guidelines.load()
 
-        with open(GUIDELINES_FILE, "r") as file:
-            try:
-                data = yaml.safe_load(file)
-            except yaml.YAMLError as error:
-                if hasattr(error, "problem_mark"):
-                    mark = error.problem_mark
-                    logger.error(f"Yaml parsing failed at {mark.line + 1}:{mark.column + 1}: {error}")
-                    sys.exit(1)
-                logger.error(f"Yaml parsing failed: {error}")
-                sys.exit(1)
-
-            interfaces: list[Interface] = []
-            for trace in cls._instance._config.traces:
-                interfaces += trace.interface
-
-            for diff_pair in cls._instance._config.diff_pairs:
-                interfaces += diff_pair.interface
-
-            for interface in interfaces:
-                if interface.name is None:
-                    logger.debug("Interface name is undefined")
-                    continue
-
-                interface_data = data["interfaces"].get(interface.name)
-                if interface_data is None:
-                    logger.warning("Interface not found in the interface list")
-                    available_interfaces = "Available interface names:"
-                    for available_interface in data["interfaces"]:
-                        if not available_interface.startswith("."):
-                            available_interfaces += "\n" + "\t" * 5 + available_interface
-                    logger.debug(available_interfaces)
-                    continue
-
-                if interface_data.get("rise-fall-time") is not None:
-                    if interface.rise_fall_time is None:
-                        interface.rise_fall_time = interface_data.get("rise-fall-time")
-                        interface.max_frequency = 0.35 / interface.rise_fall_time
-                        logger.info(f"Knee frequency: {np.ceil(interface.max_frequency) / 1e6} MHz")
-                if interface.max_frequency is None:
-                    interface.max_frequency = interface_data.get("frequency")
-                    logger.info(f"Defined frequency: {float(interface.max_frequency) / 1e6} MHz")
-
-                impedance = interface_data.get("impedance")
-                se_impedance = impedance.get("se")
-                if se_impedance is not None:
-                    if interface.se_impedance_nominal is None:
-                        interface.se_impedance_nominal = se_impedance.get("nominal")
-                    if interface.se_impedance_tolerance is None:
-                        interface.se_impedance_tolerance = se_impedance.get("tolerance")
-                diff_impedance = impedance.get("diff")
-                if diff_impedance is not None:
-                    if interface.diff_impedance_nominal is None:
-                        interface.diff_impedance_nominal = diff_impedance.get("nominal")
-                    if interface.diff_impedance_tolerance is None:
-                        interface.diff_impedance_tolerance = diff_impedance.get("tolerance")
-
-                skew = interface_data.get("skew")
-                if skew is not None:
-                    if interface.skew_intra_pair is None:
-                        interface.skew_intra_pair = skew.get("intra-pair")
-                    if interface.skew_inter_pair is None:
-                        interface.skew_inter_pair = skew.get("inter-pair")
-                    if interface.skew_clock_data is None:
-                        interface.skew_clock_data = skew.get("clock-data")
+        interfaces: list[Interface] = []
+        for trace in (*cls._instance._config.traces, *cls._instance._config.diff_pairs):
+            assert isinstance(trace, (SingleEndedConfig, DifferentialPairConfig))
+            interfaces += trace.interface
 
         for interface in interfaces:
-            interface_debug = ""
+            cls._instance._guidelines.resolve_interface_params(interface)
+            interface.print_summary()
 
-            for parameter in (
-                "rise_fall_time",
-                "max_frequency",
-                "se_impedance_nominal",
-                "se_impedance_tolerance",
-                "diff_impedance_nominal",
-                "diff_impedance_tolerance",
-                "skew_intra_pair",
-                "skew_inter_pair",
-                "skew_clock_data",
-            ):
-                value = getattr(interface, parameter)
-
-                if str(value) != "nan" and value:
-                    interface_debug += f"\t\t {parameter + ':':<25} {value}\n"
-
-            if interface_debug:
-                logger.info(
-                    "Interface: %s\n%s",
-                    interface.name,
-                    interface_debug,
-                )
+        cls._instance._config.frequency.resolve_stop_freq(interfaces)
 
     @classmethod
     def load(cls, cfg_path: Path, args: Namespace) -> None:
@@ -608,6 +571,7 @@ class Config:
         cls._path = cfg_path
 
         cls.load_guidelines()
+        cls._instance._config._validate_grid_settings()
 
     def save(self) -> None:
         """Save config file."""
@@ -735,3 +699,103 @@ def get_ports_from_all_pos_files(path: Path = FAB_DIR) -> list[tuple[int, Point,
     for filename in path.glob("*pos.csv"):
         ports_pnp += get_ports_from_file(filename)
     return ports_pnp
+
+
+def limited_ceil(value: float, max_percent: int = 1) -> float:
+    """Round up to the coarsest power of 10 that adds at most max_percent."""
+    result = value
+    max_percent_mul = 1 + max_percent / 100
+    for digits in range(1, len(str(value)) + 1):
+        step = 10**digits
+        rounded = -(-value // step) * step  # round up to a multiple of step
+        if rounded > value * max_percent_mul:
+            break
+        result = rounded
+    return result
+
+
+@serde(type_check=coerce)
+class GuidelineInterfaceImpedanceVal:
+    """Represents impedance (value + tolerance) specification."""
+
+    nominal: float = 50
+    tolerance: float = 15
+
+
+@serde(type_check=coerce)
+class GuidelineInterfaceImpedance:
+    """Represents interface impedances description in guidelines.yml."""
+
+    se: GuidelineInterfaceImpedanceVal = field(default_factory=GuidelineInterfaceImpedanceVal)
+    diff: GuidelineInterfaceImpedanceVal | None = field(default_factory=GuidelineInterfaceImpedanceVal)
+
+
+@serde(type_check=coerce)
+class GuidelineInterfaceSkew:
+    """Represents interface skew description in guidelines.yml."""
+
+    intra_pair: float | None = None
+    inter_pair: float | None = None
+    clock_data: float | None = None
+
+
+@serde(type_check=coerce)
+class GuidelineInterface:
+    """Represents single interface description in guidelines.yml."""
+
+    frequency: float = 0
+    rise_fall_time: float | None = None
+    skew: GuidelineInterfaceSkew = field(default_factory=GuidelineInterfaceSkew)
+    impedance: GuidelineInterfaceImpedance = field(default_factory=GuidelineInterfaceImpedance)
+
+
+@serde(type_check=coerce)
+class Guidelines:
+    """Represents structure of guidelines.yml - file that stores nominal params of popular interface."""
+
+    interfaces: dict[str, GuidelineInterface] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path: Path = GUIDELINES_FILE) -> Self:
+        """Load guidelines yaml."""
+        with open(path, "r") as file:
+            try:
+                data = yaml.safe_load(file)
+            except data.YAMLError as error:
+                logger.error("Yaml parsing failed at %d:%d: %s", error.lineno, error.colno, error.msg)
+                sys.exit(1)
+        return from_dict(cls, data)
+
+    def resolve_interface_params(self, interface: Interface) -> None:
+        """Resolve interface parameters, loading interfaces by name from guidelines.yml."""
+        if interface.name:
+            guideline_interface = self.interfaces.get(interface.name)
+            if guideline_interface is None:
+                logger.warning("Interface not found in the interface list")
+                names = "\n".join("\t" * 5 + n for n in self.interfaces if not n.startswith("."))
+                logger.debug(f"Available interface names:\n{names}")
+                guideline_interface = GuidelineInterface()
+        else:
+            logger.debug("Interface name is undefined")
+            guideline_interface = GuidelineInterface()
+
+        interface.rise_fall_time = interface.rise_fall_time or guideline_interface.rise_fall_time
+        interface.max_frequency = interface.max_frequency or guideline_interface.frequency
+
+        if interface.rise_fall_time:
+            knee_frequency = limited_ceil(0.35 / interface.rise_fall_time, ALLOWED_FREQ_ROUND_UP_PERCENTAGE)
+            logger.info(f"Knee frequency: {knee_frequency / 1e6} MHz")
+            if interface.max_frequency is None or interface.max_frequency * DEFAULT_FREQ_MULTIPLIER < knee_frequency:
+                interface.max_frequency = knee_frequency
+
+        impedance = guideline_interface.impedance
+        if impedance.diff:
+            interface.diff_impedance_nominal = interface.diff_impedance_nominal or impedance.diff.nominal
+            interface.diff_impedance_tolerance = interface.diff_impedance_tolerance or impedance.diff.tolerance
+        interface.se_impedance_nominal = interface.se_impedance_nominal or impedance.se.nominal
+        interface.se_impedance_tolerance = interface.se_impedance_tolerance or impedance.se.tolerance
+
+        skew = guideline_interface.skew
+        interface.skew_clock_data = interface.skew_clock_data or skew.clock_data
+        interface.skew_inter_pair = interface.skew_inter_pair or skew.inter_pair
+        interface.skew_intra_pair = interface.skew_intra_pair or skew.intra_pair
